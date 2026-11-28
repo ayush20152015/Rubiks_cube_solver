@@ -4,6 +4,35 @@ A C++14 learning project that models a 3x3 Rubik's Cube, applies the 18 standard
 
 The executable currently demonstrates the fastest included approach: it shuffles a bitboard cube, loads a corner pattern database, solves the cube with IDA*, then prints the scramble and the solution.
 
+## Photo Scan & Solve (Web App)
+
+The `frontend/` (React) and `backend/` (FastAPI) folders contain a web app that solves *your* cube from photos:
+
+1. **Scan.** Photograph each face with the camera (live grid guide with per-sticker colour preview) or upload a photo and drag the grid over the face. The app tells you how to hold the cube for each shot:
+
+   | Shot | Centre facing camera | Side at the top of the photo |
+   | --- | --- | --- |
+   | 1 | Red | White |
+   | 2 | Blue | White |
+   | 3 | Orange | White |
+   | 4 | Green | White |
+   | 5 | White | Orange |
+   | 6 | Yellow | Red |
+
+2. **Check.** All 54 stickers are shown on an unfolded cube. Colours are calibrated against the six centre stickers, so they adapt to your cube and lighting, and every colour is assigned exactly nine times. Hard-to-read stickers get a dashed ring; click any sticker to correct it, or rotate/retake a face. Impossible cubes are explained (for example a twisted corner) with the suspect stickers outlined.
+3. **Solve.** The two-phase solver returns a short move sequence (typically about 20 moves), played back on an animated 3D cube with step, play/pause, speed and a plain-language description of every move.
+
+Run it locally (Python 3.10 or 3.11, Node 18+):
+
+```bash
+cd backend && pip install -r requirements.txt && uvicorn main:app --port 8000
+cd frontend && npm install && npm run dev
+```
+
+Then open http://localhost:5173. The camera needs `localhost` or HTTPS; elsewhere, use the upload option (on a phone it opens the camera directly). The "Try a random demo cube" button shows the whole flow without a cube.
+
+API used by the app: `POST /api/v1/cube/scan-face` (photo → nine RGB samples and a first guess), `POST /api/v1/cube/classify` (all samples → calibrated colours and confidence), `POST /api/v1/cube/solve-state` (colours → moves, or a 422 explaining what is wrong).
+
 ## What This Project Does
 
 The project provides:
@@ -147,6 +176,6 @@ CMakeLists.txt          CMake build configuration
 
 ## Notes and Limitations
 
-- This project solves valid cube states generated through its own move operations. It does not currently parse arbitrary sticker-color input or validate manually entered cube configurations.
+- The C++ executable solves cube states generated through its own move operations. To solve a real cube from photos, use the web app described above.
 - The database file is part of the runnable demonstration. Keep it available when copying or packaging the built executable.
 - Search complexity rises rapidly with scramble depth. Use shallow examples for DFS, BFS, and IDDFS, and use IDA* for larger demonstrations.
