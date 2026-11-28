@@ -1,40 +1,64 @@
 import axios from 'axios'
-import { UploadResponse, SolutionResponse } from '../types/index'
+import type { CubeState, Face } from '../cube/model'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
-export const api = axios.create({
-  baseURL: API_URL,
-  headers: {
-    'Content-Type': 'application/json',
-  },
-})
+export const api = axios.create({ baseURL: `${API_URL}/api/v1/cube` })
 
-export const uploadFaceImage = async (
-  file: File,
-  faceId: number
-): Promise<UploadResponse> => {
-  const formData = new FormData()
-  formData.append('image', file)
-  formData.append('face_id', String(faceId))
+export type RGB = [number, number, number]
 
-  const response = await axios.post(`${API_URL}/api/v1/cube/upload-face`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  })
+export interface ScanResult {
+  samples: RGB[]
+  colors: CubeState[Face]
+}
+
+export interface Crop {
+  x: number
+  y: number
+  size: number
+}
+
+export interface SolveError {
+  message: string
+  stickers: { face: Face; index: number }[]
+}
+
+/** Measure the nine sticker colours in a photo of one face. */
+export async function scanFace(image: Blob, crop?: Crop): Promise<ScanResult> {
+  const form = new FormData()
+  form.append('image', image, 'face.jpg')
+  if (crop) {
+    form.append('crop_x', String(crop.x))
+    form.append('crop_y', String(crop.y))
+    form.append('crop_size', String(crop.size))
+  }
+  const response = await api.post<ScanResult>('/scan-face', form)
   return response.data
 }
 
-export const solveCube = async (): Promise<SolutionResponse> => {
-  const response = await api.post('/api/v1/cube/solve')
+/** Label every sticker of six scanned faces, calibrated on the centres. */
+export async function classifyCube(faces: Record<Face, RGB[]>) {
+  const response = await api.post<{
+    state: CubeState
+    confidence: Record<Face, number[][]>
+  }>('/classify', { faces })
   return response.data
 }
 
-export const resetCube = async (): Promise<{ message: string }> => {
-  const response = await api.post('/api/v1/cube/reset')
-  return response.data
+export async function solveState(state: CubeState): Promise<string[]> {
+  const response = await api.post<{ moves: string[] }>('/solve-state', { state })
+  return response.data.moves
 }
 
-export const getCubeState = async (): Promise<{ cube_state: any }> => {
-  const response = await api.get('/api/v1/cube/state')
-  return response.data
+/** Turn an axios error into a readable message (and bad stickers if any). */
+export function readError(error: unknown): SolveError {
+  if (axios.isAxiosError(error)) {
+    const detail = error.response?.data?.detail
+    if (detail && typeof detail === 'object' && 'message' in detail) return detail as SolveError
+    if (typeof detail === 'string') return { message: detail, stickers: [] }
+    if (!error.response) {
+      return { message: `Cannot reach the solver at ${API_URL}. Is the backend running?`, stickers: [] }
+    }
+  }
+  return { message: error instanceof Error ? error.message : String(error), stickers: [] }
 }

@@ -1,0 +1,76 @@
+.cube-net {
+  --cell: 30px;
+  display: grid;
+  grid-template-columns: repeat(4, calc(var(--cell) * 3 + 10px));
+  grid-template-rows: repeat(3, calc(var(--cell) * 3 + 10px));
+  gap: 4px;
+  justify-content: center;
+}
+.cube-net.small { --cell: 16px; }
+
+@media (max-width: 520px) {
+  .cube-net { --cell: calc((100vw - 110px) / 12); }
+  .cube-net.small { --cell: calc((100vw - 140px) / 12); }
+}
+
+.net-face {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 3px;
+  background: var(--plastic);
+  border-radius: 6px;
+}
+.net-face.empty { background: var(--surface-2); outline: 1px dashed var(--border); }
+.net-face.active { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.net-cell { position: relative; }
+
+.net-sticker {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+}
+.net-face.empty .net-sticker { background: transparent; }
+.net-sticker.editable { cursor: pointer; }
+.net-sticker.editable:hover { filter: brightness(1.12); }
+.net-sticker:disabled { cursor: default; }
+.net-sticker.unsure { outline: 2px dashed #fff; outline-offset: -4px; }
+.net-sticker.flagged { outline: 3px solid #ff3b30; outline-offset: -3px; animation: pulse 1s ease-in-out infinite alternate; }
+
+@keyframes pulse { to { outline-color: rgba(255, 59, 48, 0.35); } }
+
+.face-label {
+  font-size: calc(var(--cell) * 0.38);
+  font-weight: 800;
+  color: rgba(0, 0, 0, 0.5);
+}
+.small .face-label { font-size: 8px; }
+
+.palette {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.palette button {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+.palette button.current { outline: 2px solid var(--accent); outline-offset: 2px; }

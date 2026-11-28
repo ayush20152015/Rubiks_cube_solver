@@ -1,9 +1,11 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException, Form
 from fastapi.responses import JSONResponse
-from typing import Optional
+from typing import Dict, List, Optional
+from pydantic import BaseModel
 from services.image_processor import ImageProcessor
 from services.model_inference import ModelInference
-from services.cube_solver import CubeSolver
+from services.cube_solver import CubeSolver, CubeStateError, solve_state
+from services import face_scanner
 
 router = APIRouter(prefix="/cube", tags=["cube"])
 
@@ -35,11 +37,8 @@ async def upload_face(
         # Read file content
         content = await image.read()
         
-        # Preprocess image
-        img_array = image_processor.preprocess_image(content)
-        
-        # Extract colors from image
-        colors = image_processor.extract_cube_colors(img_array)
+        # Sample the stickers and make a first colour guess
+        colors = face_scanner.guess_face(face_scanner.sample_face(content))
         
         # Update cube solver with face
         cube_solver.set_face(face_id, colors)
@@ -55,6 +54,71 @@ async def upload_face(
     
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+class ClassifyRequest(BaseModel):
+    faces: Dict[str, List[List[int]]]
+
+
+class SolveStateRequest(BaseModel):
+    state: Dict[str, List[List[str]]]
+
+
+@router.post("/scan-face")
+async def scan_face(
+    image: UploadFile = File(...),
+    crop_x: Optional[float] = Form(None),
+    crop_y: Optional[float] = Form(None),
+    crop_size: Optional[float] = Form(None),
+) -> dict:
+    """
+    Measure the nine sticker colours of one face photo.
+
+    The optional crop (fractions of the image) selects the cube; without it
+    the centred square is used. Returns RGB samples and a first colour guess.
+    """
+    content = await image.read()
+    if len(content) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image is larger than 15 MB")
+    crop = None
+    if None not in (crop_x, crop_y, crop_size):
+        crop = (crop_x, crop_y, crop_size)
+    try:
+        samples = face_scanner.sample_face(content, crop)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {
+        'samples': [list(sample) for sample in samples],
+        'colors': face_scanner.guess_face(samples),
+    }
+
+
+@router.post("/classify")
+async def classify(request: ClassifyRequest) -> dict:
+    """Label all stickers of six scanned faces, calibrated on the centres."""
+    try:
+        state, confidence = face_scanner.classify_cube(request.faces)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+    return {'state': state, 'confidence': confidence}
+
+
+@router.post("/solve-state")
+async def solve_from_state(request: SolveStateRequest) -> dict:
+    """
+    Solve a complete cube given as {face: 3x3 colour letters}.
+
+    Faces use the standard orientation: U seen from above with B at the top,
+    D seen from below with F at the top, and the side faces with U at the top.
+    """
+    try:
+        moves = solve_state(request.state)
+    except CubeStateError as error:
+        raise HTTPException(status_code=422, detail={
+            'message': str(error),
+            'stickers': [{'face': face, 'index': index} for face, index in error.stickers],
+        })
+    return {'moves': moves, 'move_count': len(moves)}
 
 
 @router.post("/solve")
