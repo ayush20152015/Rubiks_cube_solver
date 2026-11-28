@@ -9,3 +9,7 @@ CMakeLists.txt
 frontend/node_modules/
 frontend/dist/
 backend/tests/
+railway.json
+docker-compose.yml
+backend/Dockerfile
+frontend/Dockerfile
