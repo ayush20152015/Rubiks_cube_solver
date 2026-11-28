@@ -31,6 +31,15 @@ cd frontend && npm install && npm run dev
 
 Then open http://localhost:5173. The camera needs `localhost` or HTTPS; elsewhere, use the upload option (on a phone it opens the camera directly). The "Try a random demo cube" button shows the whole flow without a cube.
 
+### Deploying to Vercel
+
+The repository is ready to deploy as one Vercel project: `vercel.json` builds the frontend, and `api/index.py` serves the scanning and solving API as a Python function on the same domain (with its own slim `requirements.txt`, without TensorFlow). To deploy:
+
+1. Open https://vercel.com/new and import this GitHub repository.
+2. Keep the **Root Directory** as the repository root (not `frontend/`), and leave the framework preset, build command and output settings as they are; `vercel.json` sets them.
+3. Do not set `VITE_API_URL`; in production the app calls `/api` on its own domain.
+4. Click **Deploy**. Pushes to the production branch redeploy automatically, and other branches get preview URLs.
+
 API used by the app: `POST /api/v1/cube/scan-face` (photo → nine RGB samples and a first guess), `POST /api/v1/cube/classify` (all samples → calibrated colours and confidence), `POST /api/v1/cube/solve-state` (colours → moves, or a 422 explaining what is wrong).
 
 ## What This Project Does

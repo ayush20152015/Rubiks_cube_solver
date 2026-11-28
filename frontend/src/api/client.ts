@@ -1,7 +1,9 @@
 import axios from 'axios'
 import type { CubeState, Face } from '../cube/model'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+// In production the API is served from the same origin (Vercel function under
+// /api); in development it runs separately on port 8000.
+const API_URL: string = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
 
 export const api = axios.create({ baseURL: `${API_URL}/api/v1/cube` })
 
@@ -57,7 +59,7 @@ export function readError(error: unknown): SolveError {
     if (detail && typeof detail === 'object' && 'message' in detail) return detail as SolveError
     if (typeof detail === 'string') return { message: detail, stickers: [] }
     if (!error.response) {
-      return { message: `Cannot reach the solver at ${API_URL}. Is the backend running?`, stickers: [] }
+      return { message: `Cannot reach the solver${API_URL ? ` at ${API_URL}` : ''}. Is the backend running?`, stickers: [] }
     }
   }
   return { message: error instanceof Error ? error.message : String(error), stickers: [] }
