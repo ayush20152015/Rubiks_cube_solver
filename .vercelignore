@@ -1,9 +1,6 @@
 Databases/
-Model/
-Solver/
 PatternDatabases/
 ml/
-main.cpp
 CMakeLists.txt
 .idea/
 frontend/node_modules/

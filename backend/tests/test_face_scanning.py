@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from services import face_scanner
+from services import native_solver
 from services.cube_solver import CubeStateError, solve_state, validate_state
+from tests.cube_sim import apply_moves, is_solved
 
 # A valid scrambled cube in Kociemba's URFDLB facelet notation.
 SCRAMBLED = 'DRLUUBFBRBLURRLRUBLRDDFDLFUFUFFDBRDUBRUFLLFDDBFLUBLRBD'
@@ -80,7 +82,8 @@ def test_scan_classify_and_solve_full_cube():
     assert all(0 <= score <= 1 for grid in confidence.values() for row in grid for score in row)
 
     moves = solve_state(state)
-    assert 0 < len(moves) <= 25
+    assert 0 < len(moves) <= 22
+    assert is_solved(apply_moves(state, moves))
 
 
 def test_classify_is_balanced_when_one_sticker_is_ambiguous():
@@ -167,7 +170,10 @@ def test_api_scan_classify_solve(client):
 
     response = client.post('/api/v1/cube/solve-state', json={'state': state})
     assert response.status_code == 200
-    assert response.json()['move_count'] == len(response.json()['moves']) > 0
+    body = response.json()
+    assert body['solver'] == 'C++ TwoPhaseSolver'
+    assert body['move_count'] == len(body['moves']) > 0
+    assert is_solved(apply_moves(state, body['moves']))
 
 
 def test_api_rejects_impossible_state(client):
@@ -184,3 +190,32 @@ def test_api_rejects_non_image(client):
         files={'image': ('face.txt', b'not an image', 'text/plain')},
     )
     assert response.status_code == 400
+
+
+def test_cpp_solver_solves_random_scrambles():
+    import random
+    rng = random.Random(4)
+    moves = [f + s for f in 'URFDLB' for s in ('', "'", '2')]
+    for _ in range(10):
+        scramble = [rng.choice(moves) for _ in range(30)]
+        state = apply_moves(facelets_to_state(''.join(f * 9 for f in 'URFDLB')), scramble)
+        solution = solve_state(state)
+        assert len(solution) <= 22
+        assert is_solved(apply_moves(state, solution))
+
+
+def test_cpp_solver_handles_other_colour_schemes():
+    # Same cube with every colour renamed: the solver maps colours by centre.
+    rename = dict(zip('WYROGB', 'YWOGRB'))
+    state = facelets_to_state(SCRAMBLED)
+    recoloured = {f: [[rename[c] for c in row] for row in grid] for f, grid in state.items()}
+    solution = native_solver.solve(recoloured)
+    assert is_solved(apply_moves(recoloured, solution))
+
+
+def test_cpp_solver_rejects_impossible_cube():
+    state = facelets_to_state(''.join(f * 9 for f in 'URFDLB'))
+    u, r, f = state['U'][2][2], state['R'][0][0], state['F'][0][2]
+    state['U'][2][2], state['R'][0][0], state['F'][0][2] = f, u, r
+    with pytest.raises(native_solver.ImpossibleCubeError, match='twisted'):
+        native_solver.solve(state)

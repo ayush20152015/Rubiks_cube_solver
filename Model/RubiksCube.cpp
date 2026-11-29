@@ -207,9 +207,12 @@ void RubiksCube::print() const {
 
 vector<RubiksCube::MOVE> RubiksCube::randomShuffleCube(unsigned int times) {
     vector<MOVE> moves_performed;
-    srand(time(0));
+    // Seed once per program run. Re-seeding with time(0) on every call made
+    // every scramble created within the same second identical.
+    static mt19937 generator(static_cast<unsigned>(time(nullptr)));
+    uniform_int_distribution<unsigned int> pick(0, 17);
     for (unsigned int i = 0; i < times; i++) {
-        unsigned int selectMove = (rand() % 18);
+        unsigned int selectMove = pick(generator);
         moves_performed.push_back(static_cast<MOVE>(selectMove));
         this->move(static_cast<MOVE>(selectMove));
     }
