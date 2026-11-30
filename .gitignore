@@ -89,3 +89,7 @@ datasets/
 downloads/
 *.zip
 
+
+# Locally compiled C++ solver (backend/services/native_solver.py)
+backend/.native/
+api/bin/

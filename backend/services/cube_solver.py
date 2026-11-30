@@ -2,7 +2,7 @@ from copy import deepcopy
 from typing import Dict, List, Tuple
 from collections import defaultdict
 
-import kociemba
+from services import native_solver
 
 FACES = 'URFDLB'
 VALID_COLORS = {'W', 'Y', 'R', 'O', 'G', 'B'}
@@ -138,20 +138,19 @@ def _parity(permutation):
     return parity
 
 
-def to_facelets(state: Dict[str, List[List[str]]]) -> str:
-    """Convert sticker colours to Kociemba's 54-letter URFDLB string."""
-    color_to_face = {state[face][1][1]: face for face in FACES}
-    return ''.join(color_to_face[color] for face in FACES
-                   for row in state[face] for color in row)
-
-
 def solve_state(state: Dict[str, List[List[str]]]) -> List[str]:
-    """Validate and solve a full cube state; returns the move list."""
+    """
+    Validate and solve a full cube state; returns the move list.
+
+    The solving is done by the project's C++ solver (Solver/TwoPhaseSolver.h)
+    through ``native_solver``; the checks here only produce friendlier error
+    messages that point at the suspicious stickers.
+    """
     validate_state(state)
-    facelets = to_facelets(state)
-    if facelets == ''.join(face * 9 for face in FACES):
-        return []
-    return kociemba.solve(facelets).split()
+    try:
+        return native_solver.solve(state)
+    except native_solver.ImpossibleCubeError as error:
+        raise CubeStateError(str(error)) from error
 
 
 class CubeSolver:
@@ -239,7 +238,7 @@ class CubeSolver:
     
     def solve(self) -> Tuple[List[str], bool]:
         """
-        Solve the cube with Kociemba's native two-phase algorithm.
+        Solve the cube with the project's C++ two-phase solver.
         
         Returns:
             (list of moves, success)
@@ -252,29 +251,9 @@ class CubeSolver:
             return [], True
 
         try:
-            solution = kociemba.solve(self._to_kociemba_facelets())
-        except ValueError:
+            return solve_state(self.cube_state), True
+        except (CubeStateError, native_solver.NativeSolverError):
             return [], False
-
-        return solution.split() if solution else [], True
-
-    def _to_kociemba_facelets(self) -> str:
-        """Convert detected sticker colors to Kociemba's URFDLB face order."""
-        face_order = "URFDLB"
-        color_to_face = {
-            self.cube_state[face][1][1]: face
-            for face in face_order
-        }
-
-        try:
-            return "".join(
-                color_to_face[color]
-                for face in face_order
-                for row in self.cube_state[face]
-                for color in row
-            )
-        except KeyError as error:
-            raise ValueError(f"Unrecognized sticker color: {error.args[0]}") from error
 
     def _is_solved(self) -> bool:
         return all(

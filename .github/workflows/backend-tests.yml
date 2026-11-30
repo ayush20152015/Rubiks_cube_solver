@@ -5,11 +5,17 @@ on:
     branches: [ main, visual_work ]
     paths:
       - 'backend/**'
+      - 'Model/**'
+      - 'Solver/**'
+      - 'solver_cli.cpp'
       - '.github/workflows/backend-tests.yml'
   pull_request:
     branches: [ main, visual_work ]
     paths:
       - 'backend/**'
+      - 'Model/**'
+      - 'Solver/**'
+      - 'solver_cli.cpp'
 
 jobs:
   test:
@@ -39,6 +45,12 @@ jobs:
         cd backend
         flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics || true
     
+    - name: Build and test the C++ solver
+      run: |
+        cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+        cmake --build build --parallel --target cube_solver_cli two_phase_test
+        ./build/two_phase_test
+
     - name: Run tests
       run: |
         cd backend

@@ -16,9 +16,13 @@ from fastapi import FastAPI  # noqa: E402
 from routes import cube  # noqa: E402
 
 app = FastAPI(title="Rubik's Cube Solver API", docs_url='/api/docs', openapi_url='/api/openapi.json')
+# The platform may or may not strip the /api mount prefix before the request
+# reaches the app, so serve the routes under both paths.
 app.include_router(cube.router, prefix='/api/v1')
+app.include_router(cube.router, prefix='/v1', include_in_schema=False)
 
 
 @app.get('/api/health')
+@app.get('/health', include_in_schema=False)
 async def health():
     return {'status': 'ok'}

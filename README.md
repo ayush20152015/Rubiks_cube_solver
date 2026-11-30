@@ -20,11 +20,12 @@ The `frontend/` (React) and `backend/` (FastAPI) folders contain a web app that 
    | 6 | Yellow | Red |
 
 2. **Check.** All 54 stickers are shown on an unfolded cube. Colours are calibrated against the six centre stickers, so they adapt to your cube and lighting, and every colour is assigned exactly nine times. Hard-to-read stickers get a dashed ring; click any sticker to correct it, or rotate/retake a face. Impossible cubes are explained (for example a twisted corner) with the suspect stickers outlined.
-3. **Solve.** The two-phase solver returns a short move sequence (typically about 20 moves), played back on an animated 3D cube with step, play/pause, speed and a plain-language description of every move.
+3. **Solve.** This project's C++ solver (`Solver/TwoPhaseSolver.h`, run through `cube_solver_cli`) returns a short move sequence (typically 19–21 moves), played back on an animated 3D cube with step, play/pause, speed and a plain-language description of every move.
 
 Run it locally (Python 3.10 or 3.11, Node 18+):
 
 ```bash
+cmake -S . -B build && cmake --build build --target cube_solver_cli
 cd backend && pip install -r requirements.txt && uvicorn main:app --port 8000
 cd frontend && npm install && npm run dev
 ```
@@ -33,7 +34,7 @@ Then open http://localhost:5173. The camera needs `localhost` or HTTPS; elsewher
 
 ### Deploying to Vercel
 
-The repository is ready to deploy as one Vercel project: `vercel.json` builds the frontend, and `api/index.py` serves the scanning and solving API as a Python function on the same domain (with its own slim `requirements.txt`, without TensorFlow). To deploy:
+The repository is ready to deploy as one Vercel project: `vercel.json` builds the frontend, compiles the C++ solver (`solver_cli.cpp`) into `api/bin/`, and `api/index.py` serves the scanning and solving API as a Python function on the same domain (with its own slim `api/requirements.txt`, without TensorFlow). To deploy:
 
 1. Open https://vercel.com/new and import this GitHub repository.
 2. Keep the **Root Directory** as the repository root (not `frontend/`), and leave the framework preset, build command and output settings as they are; `vercel.json` sets them.
@@ -50,6 +51,7 @@ The project provides:
 - Three interchangeable cube representations: a 3D array, a compact 1D array, and a bitboard.
 - Depth-first search (DFS), breadth-first search (BFS), iterative deepening DFS (IDDFS), and an IDA*-style solver.
 - A corner pattern database that supplies a lower-bound heuristic to guide IDA*.
+- A two-phase solver (Kociemba's algorithm: two IDA* searches guided by pattern databases built in memory) that solves any scrambled cube in about 20 moves, usually in milliseconds. The web app uses it.
 - A database-generation utility for rebuilding the corner pattern database.
 
 This is an educational solver. The uninformed algorithms are appropriate only for shallow scrambles; use the IDA* example and the supplied database for practical demonstrations.
@@ -94,6 +96,7 @@ The solver headers are templates over the cube type and its matching hash type. 
 | BFS | `Solver/BFSSolver.h` | Explores states level by level | Shallow, shortest-path demonstrations |
 | IDDFS | `Solver/IDDFSSolver.h` | Repeats DFS with increasing limits | Small searches with low memory use |
 | IDA* | `Solver/IDAstarSolver.h` | Iterative bounds guided by a heuristic | The included runnable solver |
+| Two-phase | `Solver/TwoPhaseSolver.h` | IDA* to the subgroup <U, D, R2, L2, F2, B2>, then IDA* to solved, each with pattern databases | Real, fully scrambled cubes (used by the web app) |
 
 DFS and IDDFS receive a maximum search depth. BFS retains visited states and predecessors, so memory grows quickly as the scramble depth increases. The IDA* solver reads a precomputed heuristic database and is the practical choice in this repository.
 
@@ -164,14 +167,43 @@ auto solution = solver.solve();
 
 After calling `solve()`, each solver's public `rubiksCube` member contains the solved cube, and the returned `std::vector<RubiksCube::MOVE>` contains the solution sequence.
 
+## Two-Phase Solver
+
+`Solver/TwoPhaseSolver.h` reads any model through `getColor()`, so it works with all three representations, and returns `RubiksCube::MOVE` values that can be replayed with `move()`:
+
+```cpp
+RubiksCube3dArray cube;
+cube.randomShuffleCube(40);
+
+TwoPhaseSolver solver;
+auto moves = solver.solve(cube);   // throws std::invalid_argument for impossible cubes
+for (auto move: moves) cube.move(move);
+// cube.isSolved() == true
+```
+
+Phase 1 searches with IDA* until every piece is oriented and the middle-layer edges are in the middle layer; its heuristic is the larger of two pattern databases (middle-edge positions × corner twist, middle-edge positions × edge flip). Phase 2 then solves the cube using only U, D, R2, L2, F2 and B2, guided by (middle-edge permutation × corner permutation) and (middle-edge permutation × U/D-edge permutation). The move and pruning tables are built in about 0.2 seconds at start-up, so no database file is needed. The solver keeps improving the solution until it has at most 21 moves or one second has passed.
+
+Two more programs use it:
+
+- `cube_solver_cli <54 stickers>` reads the stickers (faces U, L, F, R, B, D in `print()` order), solves, checks the result on the model, and prints `OK <moves>` or `ERROR <reason>`. The web app's backend calls it.
+- `two_phase_test` solves hundreds of random scrambles on every model and checks that impossible cubes are rejected.
+
+```bash
+cmake -S . -B build && cmake --build build --parallel
+./build/two_phase_test
+./build/cube_solver_cli WWWWWWWWWGGGGGGGGGRRRRRRRRRBBBBBBBBBOOOOOOOOOYYYYYYYYY
+```
+
 ## Project Layout
 
 ```text
 Model/                  Shared cube interface and three cube representations
 PatternDatabases/       Pattern-database storage, indexing, and generator code
 Databases/              Generated corner pattern database used at runtime
-Solver/                 DFS, BFS, IDDFS, and IDA* solver templates
+Solver/                 DFS, BFS, IDDFS, IDA* and two-phase solvers
 main.cpp                Runnable examples and the default IDA* demonstration
+solver_cli.cpp          Command-line solver used by the web app
+tests/                  Two-phase solver stress test
 CMakeLists.txt          CMake build configuration
 ```
 
@@ -185,6 +217,7 @@ CMakeLists.txt          CMake build configuration
 
 ## Notes and Limitations
 
-- The C++ executable solves cube states generated through its own move operations. To solve a real cube from photos, use the web app described above.
+- The default `rubiks_cube_solver` executable solves cube states generated through its own move operations. To solve a real cube, give its 54 stickers to `cube_solver_cli`, or use the web app described above.
+- `Databases/cornerDepth5V1.txt` was generated before a fix to the bitboard model's `R` move. The IDA* demo still solves its scrambles, but regenerating the database with `CornerDBMaker` gives exact corner distances again.
 - The database file is part of the runnable demonstration. Keep it available when copying or packaging the built executable.
 - Search complexity rises rapidly with scramble depth. Use shallow examples for DFS, BFS, and IDDFS, and use IDA* for larger demonstrations.

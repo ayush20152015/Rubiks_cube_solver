@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from services.image_processor import ImageProcessor
 from services.model_inference import ModelInference
 from services.cube_solver import CubeSolver, CubeStateError, solve_state
+from services.native_solver import NativeSolverError
 from services import face_scanner
 
 router = APIRouter(prefix="/cube", tags=["cube"])
@@ -106,7 +107,8 @@ async def classify(request: ClassifyRequest) -> dict:
 @router.post("/solve-state")
 async def solve_from_state(request: SolveStateRequest) -> dict:
     """
-    Solve a complete cube given as {face: 3x3 colour letters}.
+    Solve a complete cube given as {face: 3x3 colour letters} with the
+    project's C++ solver (Solver/TwoPhaseSolver.h via cube_solver_cli).
 
     Faces use the standard orientation: U seen from above with B at the top,
     D seen from below with F at the top, and the side faces with U at the top.
@@ -118,7 +120,9 @@ async def solve_from_state(request: SolveStateRequest) -> dict:
             'message': str(error),
             'stickers': [{'face': face, 'index': index} for face, index in error.stickers],
         })
-    return {'moves': moves, 'move_count': len(moves)}
+    except NativeSolverError as error:
+        raise HTTPException(status_code=503, detail=f'Solver unavailable: {error}')
+    return {'moves': moves, 'move_count': len(moves), 'solver': 'C++ TwoPhaseSolver'}
 
 
 @router.post("/solve")

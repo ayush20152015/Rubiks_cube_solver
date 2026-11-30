@@ -1,4 +1,4 @@
-# Dependencies of the Vercel API function (api/index.py). The full backend,
+# Dependencies of the Vercel API function (index.py). The full backend,
 # including the ML pipeline, uses backend/requirements.txt.
 fastapi==0.115.6
 python-multipart==0.0.20
@@ -6,4 +6,3 @@ pydantic-settings==2.7.1
 opencv-python-headless==4.10.0.84
 numpy==2.2.1
 pillow==11.1.0
-kociemba==1.2.1

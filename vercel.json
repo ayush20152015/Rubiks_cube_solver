@@ -1,16 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "cd frontend && npm ci",
-  "buildCommand": "cd frontend && npm run build",
+  "buildCommand": "mkdir -p api/bin && g++ -O2 -std=c++17 -w -Wl,-rpath,'$ORIGIN' -o api/bin/cube_solver_cli solver_cli.cpp Model/RubiksCube.cpp && cp -L \"$(g++ -print-file-name=libstdc++.so.6)\" \"$(g++ -print-file-name=libgcc_s.so.1)\" api/bin/ && cd frontend && npm run build",
   "outputDirectory": "frontend/dist",
   "framework": null,
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "excludeFiles": "{frontend,ml,Model,Solver,PatternDatabases,Databases,.github}/**"
+      "includeFiles": "api/bin/**",
+      "excludeFiles": "{frontend,ml,Databases,.github}/**"
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    }
   ]
 }
